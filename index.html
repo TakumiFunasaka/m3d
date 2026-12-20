@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>間取り3D・家具配置</title>
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+<main id="stage">
+  <div id="labels"></div>
+  <div id="toolbar"></div>
+  <div id="banner" hidden></div>
+  <div id="compass" title="北"><svg viewBox="-24 -24 48 48"><g class="arrow"><path d="M18 0 L-8 -9 L-3 0 L-8 9 Z" fill="#c2410c"/></g><circle r="21" fill="none" stroke="#8a9096" stroke-width="1.5"/></svg><b>北</b></div>
+  <div id="walkbar" hidden></div>
+  <div id="sunbar" hidden></div>
+  <div id="stick" hidden><div class="knob"></div></div>
+  <div id="toast"></div>
+</main>
+<aside id="panel">
+  <div id="panelhead"><b>家具配置</b><button>折りたたむ</button></div>
+  <div id="panelbody"></div>
+</aside>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

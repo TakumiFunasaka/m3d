@@ -100,8 +100,11 @@ export class Views {
     if (wantCut !== this.cutApplied) { this.rebuildHouse(); return; }
     for (const [id, g] of this.levelGroups) {
       g.visible = vis.has(id);
-      g.getObjectByName('ceil').visible = walk;
+      g.getObjectByName('ceil').visible = walk && app.walker?.hideCeil !== id;
+      // 扉: 歩くときは閉じた状態から（タップで開閉）。ほかの視点では開いた状態
+      for (const d of g.userData.doors || []) if (d.mode !== walk) { d.mode = walk; d.t = d.target = walk ? 0 : d.planT; d.set(d.t); }
       g.getObjectByName('doors').visible = !walk;
+      g.getObjectByName('below').visible = walk;   // 下の階からの階段は、歩くときだけ見せる
       g.getObjectByName('grid').visible = s.grid;
     }
     this.furnRoot.visible = true;
@@ -131,7 +134,7 @@ export class Views {
       for (const s of raw.shades || []) g.add(polySlab(s.poly, s.z, 20, mat, true));
       // ドア・引き戸は閉じた状態で日を遮る（ガラス戸は glass: true で除く）
       for (const o of raw.openings || []) {
-        if ((o.type !== 'door' && o.type !== 'sliding') || o.glass) continue;
+        if ((o.type !== 'door' && o.type !== 'sliding' && o.type !== 'fold') || o.glass) continue;
         const x0 = Math.min(o.a[0], o.b[0]), x1 = Math.max(o.a[0], o.b[0]), y0 = Math.min(o.a[1], o.b[1]), y1 = Math.max(o.a[1], o.b[1]);
         addBox(g, x0 - (x0 === x1 ? 15 : 0), y0 - (y0 === y1 ? 15 : 0), x1 + (x0 === x1 ? 15 : 0), y1 + (y0 === y1 ? 15 : 0), o.sill, o.head, mat, true).receiveShadow = false;
       }

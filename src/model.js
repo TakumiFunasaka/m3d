@@ -121,7 +121,7 @@ export function buildPanels(rooms, wgs, byWall, wallTop) {
         if (s1 - s0 > 1) acc.push({ s0, s1, z0: fz + (a.z0 ?? 0), z1: a.z1 != null ? fz + a.z1 : zc, material: a.material, lift: 1 });
       }
       const segs = [...acc];
-      if (r.wall) segs.push({ s0: e0, s1: e1, z0: fz, z1: zc, material: r.wall, lift: 0 });
+      segs.push({ s0: e0, s1: e1, z0: fz, z1: zc, material: r.wall || 'wall_base', lift: 0 });
       if (r.baseboard !== false) segs.push({ s0: e0, s1: e1, z0: fz, z1: fz + 60, material: r.baseboard || 'baseboard', lift: 2 });   // 巾木
       for (const sg of segs) {
         wgs.forEach((wg, j) => {
@@ -215,7 +215,7 @@ export function buildLevel(lv, warnings) {
   for (const r of rooms) bbox = unionBBox(bbox, polyBBox(r.poly));
   if (!bbox) bbox = { x0: 0, y0: 0, x1: 1000, y1: 1000 };
 
-  return { id: lv.id, name: lv.name || lv.id, z: lv.z || 0, wallTop: lv.wallTop, rooms, pieces, panels, ceilDrops: lv.ceilDrops || [], details: lv.details || [], lights: lv.lights || [], openings, doors, fixtures, stairs, bbox, floorAt };
+  return { id: lv.id, name: lv.name || lv.id, z: lv.z || 0, wallTop: lv.wallTop, rooms, pieces, panels, ceilDrops: lv.ceilDrops || [], details: lv.details || [], stairsBelow: lv.stairsBelow || [], lights: lv.lights || [], openings, doors, fixtures, stairs, bbox, floorAt };
 }
 
 export function buildModel(data) {

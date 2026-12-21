@@ -45,6 +45,7 @@ export function initUI(app) {
   $('#walkbar').append(
     h('button', { class: 'eyepreset', 'data-eye': 1470, onclick: () => app.setEye(1470) }, '158cmの人'), h('button', { class: 'eyepreset', 'data-eye': 1630, onclick: () => app.setEye(1630) }, '175cmの人'),
     h('button', { onclick: () => app.setEye(s.eye - 50) }, '目線 −'), eyeVal, h('button', { onclick: () => app.setEye(s.eye + 50) }, '目線 ＋'),
+    h('button', { onclick: () => app.walker.toggleNearest() }, 'ドア開閉'),
     h('button', { onclick: () => app.startPick() }, '場所を選ぶ'));
   const bannerText = h('span');
   $('#banner').append(bannerText, h('button', { onclick: () => (s.picking ? app.cancelPick() : app.setMeasuring(false)) }, s.picking ? 'やめる' : '終わる'));

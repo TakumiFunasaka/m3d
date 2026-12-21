@@ -146,6 +146,22 @@ const GEN = {
   // 木目（板張り調のクロス）。strip: 板幅。横＝板の長手
   planks(m, R) { return GEN.wood({ per: 1, len: 2400, vary: 0.06, ...m }, R); },
   // 縦リブ（木目リブ調）。pitch: リブの間隔
+  // 外壁のサイディング（石目のむら＋横の目地）
+  siding(m, R) {
+    const W = 512, c = mk(W, W), x = c.getContext('2d'), rows = 2;
+    x.fillStyle = m.color; x.fillRect(0, 0, W, W);
+    blotches(x, W, W, 900, R, 2, 9, 0.09);
+    blotches(x, W, W, 120, R, 8, 40, 0.05);
+    grainNoise(x, W, W, 16, R);
+    for (let i = 0; i < rows; i++) {
+      const y = (i * W) / rows;
+      x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(0, y, W, 2.5);
+      x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(0, y + 2.5, W, 1.5);
+      const vx = R() * W; x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(vx, y, 2, W / rows);
+    }
+    const p = m.pitch || 455;
+    return { canvas: c, size: [p * 6.66, p * rows] };
+  },
   rib(m, R) {
     const n = 8, W = 256, H = 256, c = mk(W, H), x = c.getContext('2d'), rw = W / n;
     for (let i = 0; i < n; i++) {

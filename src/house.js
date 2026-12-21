@@ -1,6 +1,6 @@
 // モデル → three.js のメッシュ。座標は mm → m（x→X, y→Z, 高さ→Y）
 import * as THREE from 'three';
-import { scanSegments, polyBBox } from './geom.js';
+import { scanSegments, polyBBox, pointInPoly } from './geom.js';
 import { finishMat, hasTexture } from './textures.js';
 
 const MM = 0.001;
@@ -75,6 +75,7 @@ export function buildLevelGroup(lm, materials, grid, cut) {
 
   // 床（厚み100mmの板）・木目の目地
   for (const r of lm.rooms) {
+    if (r.void) continue;   // 吹き抜け（床なし）
     const fz = r.floorZ || 0;
     const mat = materials[r.floor];
     const col = mat?.color || '#cccccc';
@@ -101,7 +102,22 @@ export function buildLevelGroup(lm, materials, grid, cut) {
   // 壁（開口でくり抜き済みの箱）
   for (const p of lm.pieces) {
     const c = clip(p.z0, p.z1, cut); if (!c) continue;
-    if (hasTexture(materials, p.material)) {
+    if (p.material === 'wall_ext' && hasTexture(materials, p.material)) {
+      // 外壁。壁の本体は室内の色のままにして、屋外に面した面にだけ外装材を貼る（室内側に外装の色が出ないように）
+      const indoor = (x, y) => lm.rooms.some((r) => !r.outdoor && pointInPoly(x, y, r.poly));
+      const alongX = p.x1 - p.x0 >= p.y1 - p.y0, mx = (p.x0 + p.x1) / 2, my = (p.y0 + p.y1) / 2, D = 150, T = 8;
+      const atOpening = (v) => lm.openings.some((o) => (o.wall.axis === 'x') === alongX && Math.abs(o.wall.c - (alongX ? my : mx)) < 60 && (Math.abs(o.o0 - v) < 3 || Math.abs(o.o1 - v) < 3));
+      // [外側の確認点, 貼る板の箱, 短い面か]
+      const faces = alongX
+        ? [[[mx, p.y0 - D], [p.x0, p.y0 - T, p.x1, p.y0], 0], [[mx, p.y1 + D], [p.x0, p.y1, p.x1, p.y1 + T], 0], [[p.x0 - D, my], [p.x0 - T, p.y0, p.x0, p.y1], p.x0], [[p.x1 + D, my], [p.x1, p.y0, p.x1 + T, p.y1], p.x1]]
+        : [[[p.x0 - D, my], [p.x0 - T, p.y0, p.x0, p.y1], 0], [[p.x1 + D, my], [p.x1, p.y0, p.x1 + T, p.y1], 0], [[mx, p.y0 - D], [p.x0, p.y0 - T, p.x1, p.y0], p.y0], [[mx, p.y1 + D], [p.x0, p.y1, p.x1, p.y1 + T], p.y1]];
+      const sidingMat = finishMat(materials, p.material), inner = stdMat(wallColor);
+      addBox(root, p.x0, p.y0, p.x1, p.y1, c[0], c[1], [inner, inner, stdMat(TOP), inner, inner, inner]);
+      for (const [pt, b, end] of faces) {
+        if (indoor(pt[0], pt[1]) || (end && atOpening(end))) continue;
+        texBox(root, b[0], b[1], b[2], b[3], c[0], c[1], sidingMat);
+      }
+    } else if (hasTexture(materials, p.material)) {
       const side = finishMat(materials, p.material);
       texBox(root, p.x0, p.y0, p.x1, p.y1, c[0], c[1], [side, side, stdMat(TOP), side, side, side]);
     } else {
@@ -119,6 +135,7 @@ export function buildLevelGroup(lm, materials, grid, cut) {
   // 開口の建具
   const frameWh = stdMat(materials.door_wh?.color || '#e9e6df'), leafWh = stdMat(materials.door_wh?.color || '#e9e6df'), slideWh = stdMat(shadeHex(materials.door_wh?.color || '#e9e6df', 0.96));
   const doorsG = new THREE.Group(); doorsG.name = 'doors';
+  const leaves = [];   // 動く建具（開け閉めできる扉）
   for (const o of lm.openings) {
     const wg = o.wall, sill = o.sill ?? 0, head = o.head ?? lm.wallTop;
     // 枠・扉の色。frame / leaf に色か材料名を書くと既定（白）から変えられる
@@ -137,8 +154,24 @@ export function buildLevelGroup(lm, materials, grid, cut) {
       if (withBottom) wbox(o.o0, o.o1, -dep / 2, dep / 2, sill, sill + fw, frame);
     };
     if (o.type === 'window') {
+      const ext = lm.pieces.find((p) => p.material === 'wall_ext') && wg.t >= 150;
+      if (ext) {
+        // 外壁の窓。屋外側は黒いサッシ、室内側は部屋の枠の色。壁の厚みいっぱいに回して、開口の小口も隠す
+        const mid = (o.o0 + o.o1) / 2, d = wg.t / 2 + 120;
+        const inside = (sg) => lm.rooms.some((r) => !r.outdoor && (wg.axis === 'x' ? pointInPoly(mid, wg.c + sg * d, r.poly) : pointInPoly(wg.c + sg * d, mid, r.poly)));
+        const inSg = inside(1) ? 1 : inside(-1) ? -1 : 0, sash = stdMat(materials.sash_black?.color || '#26272a');
+        const ring = (p0, p1, mat, f) => {
+          wbox(o.o0, o.o0 + f, p0, p1, sill, head, mat); wbox(o.o1 - f, o.o1, p0, p1, sill, head, mat);
+          wbox(o.o0, o.o1, p0, p1, head - f, head, mat); wbox(o.o0, o.o1, p0, p1, sill, sill + f, mat);
+          if (w > 1500) wbox(mid - 22, mid + 22, p0, p1, sill, head, mat);
+        };
+        const h2 = wg.t / 2 + 6;
+        if (inSg === 0) ring(-h2, h2, sash, fw);
+        else { ring(inSg > 0 ? -h2 : 0, inSg > 0 ? 0 : h2, sash, fw + 12); ring(inSg > 0 ? 8 : -h2, inSg > 0 ? h2 : -8, frame, 26); }
+      } else {
       frameAll(true);
       if (w > 1500) wbox((o.o0 + o.o1) / 2 - 20, (o.o0 + o.o1) / 2 + 20, -dep / 2, dep / 2, sill, head, frame);
+      }
       const c = clip(sill, head, cut);
       if (c) {
         const gz = c, a = wg.axis === 'x';
@@ -146,29 +179,65 @@ export function buildLevelGroup(lm, materials, grid, cut) {
           : addBox(root, wg.c - 6, o.o0, wg.c + 6, o.o1, gz[0], gz[1], glassMat, false);
         mesh.renderOrder = 2;
       }
-    } else if (o.type === 'door') {
+    } else if (o.type === 'door' || o.type === 'sliding' || o.type === 'fold') {
       frameAll(false);
-      const sc = lm.doors.find((d) => d.wallIndex === o.wallIndex && d.a === o.a);
-      const s = sc?.sector;
-      if (s) {
-        // 扉は 90度開いた状態。ヒンジ H から n 方向へ幅 w、厚み 36 は H から開口側(u)へ
-        const xs = [s.H[0], s.H[0] + s.u[0] * 36 + s.n[0] * s.w], ys = [s.H[1], s.H[1] + s.u[1] * 36 + s.n[1] * s.w];
-        const c = clip(Math.max(sill, 0), head - 30, cut);
-        if (c) addBox(root, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), c[0], c[1], leafMat);
+      const z0 = sill, z1 = head - (o.type === 'door' ? 30 : fw), c = clip(z0, z1, cut);
+      if (!c) continue;
+      const hh = c[1] - c[0], ym = ((c[0] + c[1]) / 2) * MM;
+      // 板1枚（ローカルの +X 方向に幅 pw。原点は板の端）
+      const panel = (pw, mat) => { const m = new THREE.Mesh(unit, mat); m.scale.set(pw * MM, hh * MM, 36 * MM); m.position.set((pw / 2) * MM, ym, 0); m.castShadow = true; m.receiveShadow = true; return m; };
+      const ang = (d) => Math.atan2(-d[1], d[0]);
+      const turn = (a0, a1) => { let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+      const along = wg.axis === 'x' ? [1, 0] : [0, 1];
+      const P0 = wg.axis === 'x' ? [o.o0, wg.c] : [wg.c, o.o0], P1 = wg.axis === 'x' ? [o.o1, wg.c] : [wg.c, o.o1];
+      const leaf = { o, level: lm.id, t: 1, target: 1, planT: 1, group: new THREE.Group(),
+        rect: wg.axis === 'x' ? { x0: o.o0, x1: o.o1, y0: wg.c - 30, y1: wg.c + 30, z0, z1 } : { x0: wg.c - 30, x1: wg.c + 30, y0: o.o0, y1: o.o1, z0, z1 },
+        center: [(P0[0] + P1[0]) / 2, (P0[1] + P1[1]) / 2] };
+      leaf.group.userData.leaf = leaf;
+      if (o.type === 'door') {
+        const sc = lm.doors.find((d) => d.wallIndex === o.wallIndex && d.a === o.a), s = sc?.sector;
+        if (!s) continue;
+        // 片開き。ヒンジ H を軸に、閉じた向き u から開いた向き n へ 90度
+        const pivot = new THREE.Group(); pivot.position.set(s.H[0] * MM, 0, s.H[1] * MM);
+        pivot.add(panel(s.w, leafMat)); leaf.group.add(pivot);
+        const a0 = ang(s.u), da = turn(a0, ang(s.n));
+        leaf.set = (t) => { pivot.rotation.y = a0 + da * t; };
         const fz = sc.floorZ + 4;
         const fan = polySlab(s.poly, fz, 2, new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.2, depthWrite: false }), false);
         fan.renderOrder = 1; doorsG.add(fan);
         const pts = []; for (const [x, y] of s.poly) pts.push(x * MM, fz * MM + 0.004, y * MM);
         pts.push(s.poly[0][0] * MM, fz * MM + 0.004, s.poly[0][1] * MM);
         doorsG.add(new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: 0x2563eb })));
+      } else if (o.type === 'sliding') {
+        // 片引き戸。slide: 開けるときに動く向き（壁に沿って +/-）。side: 壁の外に付く戸（アウトセット）ならその側（+/-）
+        const sd = o.slide === '-' ? -1 : 1, off = o.side ? (o.side === '-' ? -1 : 1) * (wg.t / 2 + 24) : 0;
+        const pg = new THREE.Group(); pg.rotation.y = ang(along);
+        if (o.glass) {
+          const f = 38, bar = (x0, x1, y0, y1) => { const m = new THREE.Mesh(unit, leafMat); m.scale.set((x1 - x0) * MM, (y1 - y0) * MM, 36 * MM); m.position.set(((x0 + x1) / 2) * MM, ((y0 + y1) / 2) * MM, 0); m.castShadow = true; pg.add(m); };
+          bar(0, f, c[0], c[1]); bar(w - f, w, c[0], c[1]); bar(f, w - f, c[1] - f, c[1]); bar(f, w - f, c[0], c[0] + f);
+          const g = new THREE.Mesh(unit, glassMat); g.scale.set((w - 2 * f) * MM, (hh - 2 * f) * MM, 8 * MM); g.position.set((w / 2) * MM, ym, 0); g.renderOrder = 2; pg.add(g);
+        } else pg.add(panel(w, slideMat));
+        leaf.group.add(pg);
+        const base = wg.axis === 'x' ? [P0[0], P0[1] + off] : [P0[0] + off, P0[1]];
+        leaf.set = (t) => { pg.position.set((base[0] + along[0] * sd * t * w) * MM, 0, (base[1] + along[1] * sd * t * w) * MM); };
+        if (off) { const k = wg.axis === 'x' ? 'y' : 'x'; leaf.rect[k + '0'] += off; leaf.rect[k + '1'] += off; }
+      } else {
+        // 折れ戸（2枚折れ×左右）。swing の側へ畳む
+        const q = w / 4, n = wg.axis === 'x' ? [0, o.swing === '-' ? -1 : 1] : [o.swing === '-' ? -1 : 1, 0], sets = [];
+        for (const [P, d] of [[P0, along], [P1, [-along[0], -along[1]]]]) {
+          const g1 = new THREE.Group(); g1.position.set(P[0] * MM, 0, P[1] * MM); g1.add(panel(q, leafMat));
+          const g2 = new THREE.Group(); g2.position.set(q * MM, 0, 0); g2.add(panel(q, leafMat)); g1.add(g2);
+          leaf.group.add(g1);
+          const a0 = ang(d), da = turn(a0, ang(n)) * 0.93;
+          sets.push((t) => { g1.rotation.y = a0 + da * t; g2.rotation.y = -2 * da * t; });
+        }
+        leaf.set = (t) => { for (const f of sets) f(t); };
       }
-    } else if (o.type === 'sliding') {
-      frameAll(false);
-      const half = w / 2;
-      wbox(o.o0, o.o0 + half + 10, -30, 0, sill, head - fw, slideMat);              // 閉じている戸
-      wbox(o.o0 + half - 10 - w / 4, o.o1 - w / 4, 0, 30, sill, head - fw, slideMat); // 半分開けた戸
+      leaf.set(leaf.t);
+      root.add(leaf.group); leaves.push(leaf);
     }
   }
+  root.userData.doors = leaves;
   root.add(doorsG);
 
   // 設備・階段
@@ -189,11 +258,15 @@ export function buildLevelGroup(lm, materials, grid, cut) {
   }
   const stairMat = stdMat(colorOf(materials.stair ? 'stair' : 'wood'));
   for (const s of lm.stairs) root.add(polySlab(s.poly, s.z, s.t ?? s.z, stairMat));
+  // 下の階から上がってくる階段（この階から見下ろしたときに見える分）
+  const belowG = new THREE.Group(); belowG.name = 'below';
+  if (cut == null) for (const s of lm.stairsBelow || []) belowG.add(polySlab(s.poly, s.z, s.t, stairMat));
+  root.add(belowG);
 
   // 天井（歩くときだけ見せる）
   const ceil = new THREE.Group(); ceil.name = 'ceil';
   for (const r of lm.rooms) {
-    if (r.outdoor) continue;
+    if (r.outdoor || r.void) continue;
     const cm = r.ceilMat ? finishMat(materials, r.ceilMat, { side: THREE.DoubleSide, brighten: true, rot: r.ceilRot || 0 }) : stdMat(materials.ceil_base?.color || '#fbfaf7', { side: THREE.DoubleSide, emissive: '#5c5a56' });
     const m = polySlab(r.poly, (r.floorZ || 0) + (r.ceil || lm.wallTop) + 20, 20, cm, false);
     ceil.add(m);

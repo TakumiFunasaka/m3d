@@ -83,3 +83,22 @@ select { min-height:44px; border:1px solid var(--line); border-radius:8px; paddi
 #sunbar button { min-height:40px; white-space:nowrap; }
 #sunbar .hint { margin:0; }
 @media (max-width: 760px) { #sunbar { width:calc(100% - 20px); bottom:8px; } #sunbar .sunrow { flex-wrap:wrap; } }
+
+/* スマホの幅。上のボタン列は折り返さず横に流す。日当たりのバーが出ている間は、スティックをその上へ */
+@media (max-width: 760px) {
+  #toolbar { top:6px; left:0; right:0; padding:0 6px 4px; flex-wrap:nowrap; gap:6px; overflow-x:auto; pointer-events:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  #toolbar::-webkit-scrollbar, #walkbar::-webkit-scrollbar { display:none; }
+  #toolbar .grp { flex:0 0 auto; }
+  #toolbar .seg { min-width:0; padding:0 11px; font-size:14px; white-space:nowrap; }
+  #walkbar { top:58px; left:6px; right:6px; overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none; padding:3px 6px; }
+  #walkbar > * { flex:0 0 auto; white-space:nowrap; }
+  #walkbar button { min-height:40px; padding:0 10px; font-size:14px; }
+  #sunbar { padding:6px 8px; }
+  #sunbar .hint { display:none; }
+  #sunbar .chips { flex-wrap:wrap; }
+  #sunbar .sunlab { width:auto; }
+  #sunbar:not([hidden]) ~ #stick { bottom:200px; left:12px; width:110px; height:110px; }
+  #stage:has(#sunbar:not([hidden])) #compass { bottom:200px; }
+  #compass { width:44px; height:44px; }
+  .lbl { font-size:10px; } .lbl.room { font-size:11px; } .lbl.fix { display:none; }
+}

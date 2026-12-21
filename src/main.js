@@ -64,7 +64,7 @@ class App {
 
   // --- 階・範囲 ---
   visibleLevels() {
-    if (this.state.view === 'walk') return [this.state.walkLevel];
+    if (this.state.view === 'walk') return this.walker?.visible?.length ? this.walker.visible : [this.state.walkLevel];
     return this.state.level === 'all' ? this.model.levels.map((l) => l.id) : [this.state.level];
   }
   pickLevel() { return this.state.level === 'all' ? this.state.lastLevel : this.state.level; }
@@ -327,7 +327,8 @@ function applyParams(app) {
   else app.setView('orbit');
   if (params.get('pick') === '1') app.startPick();
   app.refreshAll(false);
-  if (params.get('panel') === '0') document.body.classList.add('collapsed');
+  // スマホの幅では、家具のパネルは閉じた状態から始める（上の「パネル」で開く）
+  if (params.get('panel') === '0' || (params.get('panel') == null && Math.min(innerWidth, innerHeight) < 600)) document.body.classList.add('collapsed');
 }
 
 async function boot() {

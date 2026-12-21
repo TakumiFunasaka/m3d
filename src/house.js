@@ -113,8 +113,17 @@ export function buildLevelGroup(lm, materials, grid, cut) {
         : [[[p.x0 - D, my], [p.x0 - T, p.y0, p.x0, p.y1], 0], [[p.x1 + D, my], [p.x1, p.y0, p.x1 + T, p.y1], 0], [[mx, p.y0 - D], [p.x0, p.y0 - T, p.x1, p.y0], p.y0], [[mx, p.y1 + D], [p.x0, p.y1, p.x1, p.y1 + T], p.y1]];
       const sidingMat = finishMat(materials, p.material), inner = stdMat(wallColor);
       addBox(root, p.x0, p.y0, p.x1, p.y1, c[0], c[1], [inner, inner, stdMat(TOP), inner, inner, inner]);
+      // 面に沿って何点か調べ、1点でも室内に面していれば室内側の面（間仕切りの厚みの所に当たっても見落とさないように）
+      const facesIndoor = (pt, b) => {
+        const horiz = b[2] - b[0] > b[3] - b[1], lo = horiz ? b[0] : b[1], hi = horiz ? b[2] : b[3];
+        for (let k = 0; k <= 12; k++) { const v = lo + ((hi - lo) * (k + 0.5)) / 13; for (const e of [0, 300]) {
+          const q = horiz ? [v, pt[1] + Math.sign(pt[1] - my) * e] : [pt[0] + Math.sign(pt[0] - mx) * e, v];
+          if (indoor(q[0], q[1])) return true;
+        } }
+        return false;
+      };
       for (const [pt, b, end] of faces) {
-        if (indoor(pt[0], pt[1]) || (end && atOpening(end))) continue;
+        if (indoor(pt[0], pt[1]) || facesIndoor(pt, b) || (end && atOpening(end))) continue;
         texBox(root, b[0], b[1], b[2], b[3], c[0], c[1], sidingMat);
       }
     } else if (hasTexture(materials, p.material)) {

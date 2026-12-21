@@ -36,7 +36,7 @@ class App {
     const first = this.model.levels[0]?.id;
     this.state = {
       level: first, lastLevel: first, view: 'orbit', lowWalls: false, labels: true, furnLabels: true, grid: false, snap: true,
-      measuring: false, picking: false, selectedId: null, eye: 1500, lamps: false, sun: false, sunDay: 80, sunMin: 720, walkLevel: first, catTab: catalog.categories[0].id,
+      measuring: false, picking: false, selectedId: null, eye: 1500, wide: false, lamps: false, sun: false, sunDay: 80, sunMin: 720, walkLevel: first, catTab: catalog.categories[0].id,
       ...saved,
     };
     this.state.selectedId = null; this.state.measuring = false; this.state.picking = false; this.state.view = 'orbit';
@@ -59,7 +59,7 @@ class App {
 
   saveSettings() {
     const { lowWalls, labels, furnLabels, grid, snap, eye, sun, sunDay, sunMin, lamps } = this.state;
-    try { localStorage.setItem(SKEY, JSON.stringify({ lowWalls, labels, furnLabels, grid, snap, eye, sun, sunDay, sunMin, lamps })); } catch { /* 無視 */ }
+    try { localStorage.setItem(SKEY, JSON.stringify({ lowWalls, labels, furnLabels, grid, snap, eye, sun, sunDay, sunMin, lamps, wide: this.state.wide })); } catch { /* 無視 */ }
   }
 
   // --- 階・範囲 ---
@@ -144,6 +144,8 @@ class App {
     this.saveSettings(); this.views.applySun(); this.emit('toggle', 'sun');
   }
   setEye(mm) { this.state.eye = Math.max(1000, Math.min(1700, mm)); this.saveSettings(); this.views.requestRender(); this.emit('toggle', 'eye'); }
+  // 歩くときの画角。標準（縦 70度）と広角（縦 95度）
+  setWide(on) { this.state.wide = !!on; this.saveSettings(); this.views.applyFov(); this.emit('toggle', 'wide'); }
   setMeasuring(on) {
     this.state.measuring = on; if (on) { this.state.picking = false; this.select(null); } else this.measure.cancel();
     this.emit('toggle', 'measuring'); this.measure.draw();
@@ -309,6 +311,7 @@ function applyParams(app) {
   }
   for (const [k, name] of [['low', 'lowWalls'], ['labels', 'labels'], ['names', 'furnLabels'], ['grid', 'grid'], ['snap', 'snap'], ['lamps', 'lamps']]) if (params.has(k)) s[name] = params.get(k) === '1';
   if (num('eye') != null) s.eye = num('eye');
+  if (params.get('wide') != null) s.wide = params.get('wide') === '1';
   if (params.has('sun')) { const [mo, da, hh, mi] = params.get('sun').split(/[-:.,]/).map(Number); if (mo && da) { s.sun = true; s.sunDay = mdToDay(mo, da); s.sunMin = (hh || 12) * 60 + (mi || 0); } else s.sun = params.get('sun') !== '0'; }
   if (params.has('demo')) demoLayout(app);
   const sel = num('select'); if (sel != null && app.items()[sel]) s.selectedId = app.items()[sel].id;

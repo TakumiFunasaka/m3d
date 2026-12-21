@@ -64,6 +64,7 @@ export class Views {
   }
 
   requestRender() { this.dirty = true; }
+  applyFov() { if (this.app.state.view !== 'walk') return; this.persp.fov = this.app.state.wide ? 95 : 70; this.persp.updateProjectionMatrix(); this.requestRender(); }
 
   resize() {
     this.w = Math.max(1, this.stage.clientWidth); this.h = Math.max(1, this.stage.clientHeight);
@@ -190,7 +191,7 @@ export class Views {
       else this.fitOrbit();
     } else {
       if (prev === 'orbit' && this.orbitInit) this.savedOrbit = { p: this.persp.position.clone(), t: this.orbit.target.clone() };
-      this.camera = this.persp; this.persp.fov = 70; this.persp.updateProjectionMatrix();
+      this.camera = this.persp; this.applyFov();
     }
     this.requestRender();
   }

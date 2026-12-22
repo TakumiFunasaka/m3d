@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { sunPosition, sunTimes, dayToMD, mdToDay, azName, hhmm } from './sun.js';
 import { SIDES } from './clearance.js';
 import { gapClass } from './editor.js';
+import { RULES, summarize } from './evaluate.js';
 
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -17,6 +18,7 @@ function h(tag, props = {}, ...kids) {
 }
 const $ = (s) => document.querySelector(s);
 const SIDE_NAMES = { front: '正面', back: '背面', left: '左', right: '右' };
+const yen = (n) => n.toLocaleString('ja-JP') + '円';
 
 function download(blob, name) {
   const a = h('a', { href: URL.createObjectURL(blob), download: name });
@@ -35,10 +37,11 @@ export function initUI(app) {
     h('button', { class: 'seg', 'data-view': v, onclick: () => app.setView(v) }, name));
   const lowBtn = h('button', { class: 'seg tog', onclick: () => app.toggle('lowWalls') }, '壁を低く');
   const measBtn = h('button', { class: 'seg tog', onclick: () => app.setMeasuring(!s.measuring) }, 'メジャー');
+  const arrBtn = h('button', { class: 'seg tog', onclick: () => app.setArrange(!s.arrange) }, '家具を動かす');
   const sunBtn = h('button', { class: 'seg tog', onclick: () => app.setSun({ on: !s.sun }) }, '日当たり');
   const lampBtn = h('button', { class: 'seg tog', onclick: () => app.toggle('lamps') }, '照明');
   const panelBtn = h('button', { class: 'seg', onclick: () => document.body.classList.toggle('collapsed') }, 'パネル');
-  $('#toolbar').append(h('div', { class: 'grp' }, levelBtns), h('div', { class: 'grp' }, viewBtns), h('div', { class: 'grp' }, lowBtn, measBtn, sunBtn, lampBtn, panelBtn));
+  $('#toolbar').append(h('div', { class: 'grp' }, levelBtns), h('div', { class: 'grp' }, viewBtns), h('div', { class: 'grp' }, lowBtn, arrBtn, measBtn, sunBtn, lampBtn, panelBtn));
 
   // ---- 歩くときのバー・案内 ----
   const eyeVal = h('span', { class: 'eyeval' });
@@ -61,8 +64,8 @@ export function initUI(app) {
   const renderCatalog = () => {
     tabs.replaceChildren(...app.catalog.categories.map((c) => h('button', { class: 'chip' + (s.catTab === c.id ? ' on' : ''), onclick: () => { s.catTab = c.id; renderCatalog(); } }, c.name)));
     grid.replaceChildren(...app.catalog.items.filter((i) => i.cat === s.catTab).map((i) =>
-      h('button', { class: 'cat', onclick: () => { const it = app.addItem(i.id); if (it) app.toast(`${i.name} を置きました。ドラッグで動かせます`); } },
-        h('b', {}, i.name), h('small', {}, `${i.w} × ${i.d} × ${i.h}`))));
+      h('button', { class: 'cat', onclick: () => { const it = app.addItem(i.id); if (it) { app.setArrange(true); app.toast(`${i.name} を置きました。ドラッグで動かせます`); } } },
+        h('b', {}, i.name), h('small', {}, `${i.w} × ${i.d} × ${i.h}` + (i.price ? `　${yen(i.price)}` : '')))));
   };
   renderCatalog();
 
@@ -77,7 +80,7 @@ export function initUI(app) {
   const renderSel = () => {
     fields = {}; gapBox = null;
     const it = app.item(s.selectedId);
-    if (!it) { selBox.replaceChildren(h('p', { class: 'hint' }, '家具をタップして選ぶと、ここで寸法・色・向きを変えられます。')); return; }
+    if (!it) { selBox.replaceChildren(h('p', { class: 'hint' }, '家具をタップして選ぶと、ここで寸法・色・向きを変えられます。ドラッグで動かすには、上の「家具を動かす」を入れてください。')); return; }
     const lvName = app.model.byId.get(it.level)?.name || it.level;
     gapBox = h('div', { class: 'gaps' });
     selBox.replaceChildren(
@@ -89,9 +92,17 @@ export function initUI(app) {
         h('button', { onclick: () => app.rotateItem(it.id, 15) }, '+15°'), h('button', { onclick: () => app.rotateItem(it.id, 90) }, '↻ 90°'),
         h('span', { class: 'rotval' }, `${Math.round(it.rot || 0)}°`)),
       h('div', { class: 'btnrow' }, h('button', { onclick: () => app.duplicateItem(it.id) }, '複製'), h('button', { class: 'danger', onclick: () => app.removeItem(it.id) }, '削除')),
-      h('p', { class: 'hint' }, `${lvName}の家具。壁際は80mm以内で吸着（Shiftで一時的に無効）。キー: R 回転 / D 複製 / Delete 削除`),
-      h('h4', {}, 'まわりのすき間（mm）'), gapBox);
+      h('p', { class: 'hint' }, `${lvName}の家具。ドラッグとキー操作は「家具を動かす」が入のときだけ。壁際は80mm以内で吸着（Shiftで一時的に無効）。キー: R 回転 / D 複製 / Delete 削除`),
+      h('h4', {}, 'まわりのすき間（mm）'), gapBox, productInfo(it));
     updateGaps();
+  };
+  const productInfo = (it) => {
+    const c = app.spec(it); if (!c.brand && !c.note && !c.url) return null;
+    return h('div', { class: 'prod' }, h('h4', {}, '商品'),
+      h('p', { class: 'hint' }, [c.brand, c.price ? yen(c.price) + '（税込・2026-12-22 時点）' : null].filter(Boolean).join('　')),
+      c.note ? h('p', { class: 'hint' }, c.note) : null,
+      c.sure === false ? h('p', { class: 'warnmsg warn' }, '寸法は仮の値です（商品ページ・実物で未確認）') : null,
+      c.url ? h('p', { class: 'hint' }, h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, '商品ページを開く')) : null);
   };
   const updateGaps = () => {
     const it = app.item(s.selectedId), c = it && app.checks.get(it.id);
@@ -170,6 +181,37 @@ export function initUI(app) {
     measBtn2.textContent = s.measuring ? 'メジャーを終わる' : 'メジャーで測る';
   };
 
+  // 評価（重いので、操作が止まってから計算する）
+  const evalBox = h('div', { class: 'evalbox' }), shopBox = h('div', { class: 'shopbox' }), noteBox = h('p', { class: 'hint' });
+  let evalT = null;
+  const SEVJ = { ng: 'NG', warn: '注意', info: '参考' };
+  const renderEval = () => {
+    const list = app.evaluate(), sm = summarize(list);
+    const row = (f) => h('button', { class: 'evalrow ' + f.sev, onclick: () => {
+      if (s.view !== 'walk' && s.level !== 'all' && s.level !== f.level) app.setLevel(f.level);
+      if (f.ids[0]) app.select(f.ids[0]);
+    } }, h('b', {}, SEVJ[f.sev]), h('span', {}, `${f.room ? f.room + '　' : ''}${f.text}`), h('small', {}, RULES[f.rule]?.name || ''));
+    const main = list.filter((f) => f.sev !== 'info'), info = list.filter((f) => f.sev === 'info');
+    evalBox.replaceChildren(
+      h('p', { class: 'evalsum' }, h('b', { class: 'ng' }, `NG ${sm.ng}`), h('b', { class: 'warn' }, `注意 ${sm.warn}`), h('b', { class: 'info' }, `参考 ${sm.info}`)),
+      ...(main.length ? main.map(row) : [h('p', { class: 'hint' }, 'NG・注意はありません。')]),
+      info.length ? h('details', {}, h('summary', {}, `参考（${info.length}件）`), ...info.map(row)) : null,
+      h('details', {}, h('summary', {}, '評価のルール'), ...Object.values(RULES).map((r) => h('p', { class: 'hint' }, h('b', {}, r.name + '：'), r.text))));
+    // 買い物リスト（価格の分かる候補）
+    const cnt = new Map();
+    for (const it of app.items()) { const c = app.spec(it); if (c.cat === 'pick' || c.cat === 'own') cnt.set(c.id, (cnt.get(c.id) || 0) + 1); }
+    let total = 0; const rows = [];
+    for (const [id, n] of cnt) {
+      const c = app.catById.get(id); if (c.cat !== 'pick') continue;
+      if (c.price) total += c.price * n;
+      rows.push(h('div', { class: 'shoprow' }, c.url ? h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.name) : h('span', {}, c.name),
+        h('small', {}, (n > 1 ? `×${n}　` : '') + (c.price ? yen(c.price * n) : '価格は未確認'))));
+    }
+    shopBox.replaceChildren(...rows, rows.length ? h('p', { class: 'evalsum' }, `価格の分かるものの合計 ${yen(total)}（税込）`) : h('p', { class: 'hint' }, '候補の家具を置くと、ここに一覧が出ます。'));
+    noteBox.textContent = app.store.plan.note || '';
+  };
+  const queueEval = () => { clearTimeout(evalT); evalT = setTimeout(renderEval, 350); };
+
   // 案
   const planSel = h('select', { onchange: (e) => { app.store.switchTo(e.target.value); app.planChanged(); } });
   const renderPlans = () => {
@@ -182,6 +224,8 @@ export function initUI(app) {
   const stamp = () => new Date().toISOString().slice(0, 10);
 
   body.append(
+    sec('評価', noteBox, evalBox),
+    sec('買い物リスト', shopBox, h('p', { class: 'hint' }, '価格は 2026-12-22 に調べた税込価格。買う前に商品ページで確かめてください。')),
     sec('家具を置く', tabs, grid),
     sec('選択中の家具', selBox),
     sec('表示', trow('壁を低く（1200mm）', 'lowWalls'), trow('部屋名・寸法を出す', 'labels'), trow('家具の名前を出す', 'furnLabels'), trow('910mm グリッド', 'grid'), trow('壁・設備に吸着する', 'snap'), trow('照明を点ける（夜の見え方）', 'lamps'), eyeRow),
@@ -222,6 +266,8 @@ export function initUI(app) {
     lowBtn.classList.toggle('on', s.lowWalls); measBtn.classList.toggle('on', s.measuring);
     lowBtn.style.display = s.view === 'orbit' ? '' : 'none';
     measBtn.style.display = s.view === 'walk' ? 'none' : '';
+    arrBtn.style.display = s.view === 'walk' ? 'none' : ''; arrBtn.classList.toggle('on', !!s.arrange);
+    $('#stage').dataset.arrange = s.arrange ? '1' : '';
     for (const [k, inp] of Object.entries(checks)) inp.checked = !!s[k];
     eye.value = s.eye;
     for (const e of document.querySelectorAll('.eyeval')) e.textContent = s.eye + ' mm';
@@ -240,7 +286,8 @@ export function initUI(app) {
   app.on('checks', updateGaps);
   app.on('itemmoved', () => { updateGaps(); });
   app.on('measure', renderMeasures);
-  app.on('plan', () => { renderPlans(); renderMeasures(); });
+  app.on('plan', () => { renderPlans(); renderMeasures(); queueEval(); });
+  app.on('itemmoved', queueEval);
   app.on('selection', renderMeasures);
 
   // 北の印: +x（北）が画面のどちらを向くか
@@ -253,5 +300,5 @@ export function initUI(app) {
     arrow.style.transform = `rotate(${(-a * 180) / Math.PI}deg)`;
   });
 
-  renderPlans(); renderMeasures(); renderSel(); sync();
+  renderPlans(); renderMeasures(); renderSel(); sync(); queueEval();
 }

@@ -102,3 +102,14 @@ select { min-height:44px; border:1px solid var(--line); border-radius:8px; paddi
   #compass { width:44px; height:44px; }
   .lbl { font-size:10px; } .lbl.room { font-size:11px; } .lbl.fix { display:none; }
 }
+
+/* 評価・買い物リスト */
+.evalsum { display: flex; gap: 10px; margin: 4px 0 8px; font-size: 13px; }
+.evalsum .ng, .evalrow.ng b { color: #c62828; } .evalsum .warn, .evalrow.warn b { color: #b26a00; } .evalsum .info, .evalrow.info b { color: #5b6b7b; }
+.evalrow { display: grid; grid-template-columns: 34px 1fr; gap: 2px 6px; width: 100%; text-align: left; padding: 6px 8px; margin: 0 0 4px; border: 1px solid #e3e6ea; border-radius: 8px; background: #fff; font-size: 12px; line-height: 1.45; cursor: pointer; }
+.evalrow.ng { border-color: #f0b8b8; background: #fff6f6; } .evalrow.warn { border-color: #f0dcae; background: #fffaf0; }
+.evalrow small { grid-column: 2; color: #7b8794; }
+.evalbox details, .shopbox details { margin-top: 6px; } .evalbox summary { font-size: 12px; color: #55606c; cursor: pointer; margin-bottom: 4px; }
+.shoprow { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 4px 0; border-bottom: 1px solid #eef0f2; }
+.shoprow small { white-space: nowrap; color: #55606c; }
+.prod a, .shoprow a { color: #2563eb; }

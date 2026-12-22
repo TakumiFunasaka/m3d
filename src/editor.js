@@ -24,10 +24,11 @@ export class Editor {
   onKey(e) {
     const { app } = this;
     if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || app.state.view === 'walk') return;
+    if (e.code === 'Escape') { app.select(null); app.setMeasuring(false); app.setArrange(false); return; }
+    if (!app.state.arrange) return;   // 回転・複製・削除のキーは「家具を動かす」のあいだだけ
     if (e.code === 'KeyR' && app.state.selectedId) { app.rotateItem(app.state.selectedId, e.shiftKey ? -90 : 90); e.preventDefault(); }
     else if ((e.code === 'Delete' || e.code === 'Backspace') && app.state.selectedId) { app.removeItem(app.state.selectedId); e.preventDefault(); }
     else if (e.code === 'KeyD' && app.state.selectedId) { app.duplicateItem(app.state.selectedId); e.preventDefault(); }
-    else if (e.code === 'Escape') { app.select(null); app.setMeasuring(false); }
   }
 
   onDown(e) {
@@ -37,7 +38,7 @@ export class Editor {
     if (this.pointers.size > 1) { this.endDrag(); this.down = null; return; }   // 2本指は拡大縮小に任せる
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     this.down = { x: e.clientX, y: e.clientY, moved: false };
-    if (s.measuring || s.picking) return;
+    if (s.measuring || s.picking || !s.arrange) return;   // 「家具を動かす」が切なら、視点の操作に任せる
     const id = v.pickFurniture(e.clientX, e.clientY);
     if (!id) return;
     const it = app.item(id), lm = app.model.byId.get(it.level);
@@ -87,7 +88,7 @@ export class Editor {
       const p = app.views.screenToPlane(e.clientX, e.clientY, lm.z * MM);
       if (p) app.finishPick(p.x, p.y);
     } else if (app.state.measuring) app.measure.tap(e);
-    else app.select(null);
+    else app.select(app.views.pickFurniture(e.clientX, e.clientY) || null);   // タップは選ぶだけ（動かさない）
   }
 
   // 選択枠とすき間の線・数字

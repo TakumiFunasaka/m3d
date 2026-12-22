@@ -265,6 +265,36 @@ export function buildLevelGroup(lm, materials, grid, cut) {
     if (hasTexture(materials, d.material)) texBox(root, x0, y0, x1, y1, c[0], c[1], finishMat(materials, d.material));
     else addBox(root, x0, y0, x1, y1, c[0], c[1], stdMat(materials[d.material]?.color || d.color || wallColor));
   }
+  // 電気・空調・カーテン（コンセント、エアコン、レール）。平面で場所が分かるよう、床にも色つきの印を置く（歩くときは隠す）
+  const marks = new THREE.Group(); marks.name = 'svcmarks';
+  const FACE = { '+x': [1, 0], '-x': [-1, 0], '+y': [0, 1], '-y': [0, -1] };
+  for (const sv of lm.services || []) {
+    if (sv.type === 'outlet') {
+      const [nx, ny] = FACE[sv.face] || [0, 1], fz = sv.z ?? 200;
+      const hw = sv.n > 3 ? 105 : 35, c = clip(fz - 60, fz + 60, cut);
+      if (c) {
+        const [x0, x1] = nx ? [Math.min(sv.x, sv.x + nx * 8), Math.max(sv.x, sv.x + nx * 8)] : [sv.x - hw, sv.x + hw];
+        const [y0, y1] = ny ? [Math.min(sv.y, sv.y + ny * 8), Math.max(sv.y, sv.y + ny * 8)] : [sv.y - hw, sv.y + hw];
+        addBox(root, x0, y0, x1, y1, c[0], c[1], stdMat('#f4f3ef', { roughness: 0.6 }), false);
+      }
+      const col = sv.tags?.includes('tv') ? 0x2563eb : sv.tags?.includes('lan') ? 0x16a34a : 0xd97706;
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.055, 20), new THREE.MeshBasicMaterial({ color: col }));
+      const mz = lm.floorAt(sv.x + nx * 90, sv.y + ny * 90);
+      dot.rotation.x = -Math.PI / 2; dot.position.set((sv.x + nx * 90) * MM, (mz + 6) * MM, (sv.y + ny * 90) * MM);
+      marks.add(dot);
+    } else if (sv.type === 'ac') {
+      const c = clip(sv.z0, sv.z0 + sv.h, cut); if (!c) continue;
+      const m = addBox(root, sv.box[0], sv.box[1], sv.box[2], sv.box[3], c[0], c[1], sv.future
+        ? new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }) : stdMat('#f6f6f4', { roughness: 0.5 }), !sv.future);
+      if (sv.future) m.renderOrder = 2;
+    } else if (sv.type === 'rail') {
+      const c = clip(sv.z - 22, sv.z, cut); if (!c) continue;
+      const [ax, ay] = sv.a, [bx, by] = sv.b, t = sv.kind === 'blind' || sv.kind === 'roll' ? 30 : 12;
+      addBox(root, Math.min(ax, bx) - (ax === bx ? t : 0), Math.min(ay, by) - (ay === by ? t : 0), Math.max(ax, bx) + (ax === bx ? t : 0), Math.max(ay, by) + (ay === by ? t : 0),
+        c[0] - (sv.kind === 'blind' || sv.kind === 'roll' ? 40 : 0), c[1], stdMat(sv.kind === 'blind' ? '#a98560' : '#f1f0ec', { roughness: 0.5 }), false);
+    }
+  }
+  root.add(marks);
   const stairMat = stdMat(colorOf(materials.stair ? 'stair' : 'wood'));
   for (const s of lm.stairs) root.add(polySlab(s.poly, s.z, s.t ?? s.z, stairMat));
   // 下の階から上がってくる階段（この階から見下ろしたときに見える分）

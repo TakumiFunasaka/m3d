@@ -14,6 +14,8 @@ import { Editor } from './editor.js';
 import { Measure } from './measure.js';
 import { Walker } from './walk.js';
 import { initUI } from './ui.js';
+import { evaluatePlan } from './evaluate.js';
+import { expandPlan } from './proposals.js';
 
 const MM = 0.001;
 const params = new URLSearchParams(location.search);
@@ -27,19 +29,23 @@ async function loadJson(url) {
 
 class App {
   constructor(house, catalog, source) {
-    this.handlers = {}; this.house = house; this.catalog = catalog; this.source = source;
+    this.handlers = {}; this.house = house; this.source = source;
+    // 図面データに同梱した候補の家具（商品）を、カタログの先頭に足す
+    const extra = house.catalog || {};
+    this.catalog = catalog = { categories: [...(extra.categories || []), ...catalog.categories], items: [...(extra.items || []), ...catalog.items] };
     this.model = buildModel(house);
     this.catById = new Map(catalog.items.map((c) => [c.id, c]));
     this.store = new Store({ persist: !params.has('demo') });
     seedInitial(this);
+    seedProposals(this);
     const saved = (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch { return {}; } })();
     const first = this.model.levels[0]?.id;
     this.state = {
       level: first, lastLevel: first, view: 'orbit', lowWalls: false, labels: true, furnLabels: true, grid: false, snap: true,
-      measuring: false, picking: false, selectedId: null, eye: 1500, wide: false, lamps: false, sun: false, sunDay: 80, sunMin: 720, walkLevel: first, catTab: catalog.categories[0].id,
+      measuring: false, arrange: false, picking: false, selectedId: null, eye: 1500, wide: false, lamps: false, sun: false, sunDay: 80, sunMin: 720, walkLevel: first, catTab: catalog.categories[0].id,
       ...saved,
     };
-    this.state.selectedId = null; this.state.measuring = false; this.state.picking = false; this.state.view = 'orbit';
+    this.state.selectedId = null; this.state.measuring = false; this.state.arrange = false; this.state.picking = false; this.state.view = 'orbit';
     this.checks = new Map();
     this._statics = new Map(this.model.levels.map((l) => [l.id, levelObstacles(l)]));
 
@@ -94,6 +100,7 @@ class App {
     }
     const prev = this.state.view;
     this.state.picking = false; this.state.measuring = false; this.measure.cancel();
+    if (v === 'walk') this.state.arrange = false;
     this.state.view = v;
     if (v === 'walk') this.state.walkLevel = this.walker.level;
     this.views.setView(v, prev);
@@ -103,7 +110,7 @@ class App {
 
   startPick() {
     this.prevView = this.state.view === 'walk' ? 'walk' : this.state.view;
-    this.state.measuring = false; this.state.picking = true;
+    this.state.measuring = false; this.state.arrange = false; this.state.picking = true;
     const keepLevel = this.state.level;
     this.state.view = 'top';
     if (this.state.level === 'all') this.state.level = this.state.lastLevel;
@@ -147,8 +154,16 @@ class App {
   // 歩くときの画角。標準（縦 70度）と広角（縦 95度）
   setWide(on) { this.state.wide = !!on; this.saveSettings(); this.views.applyFov(); this.emit('toggle', 'wide'); }
   setMeasuring(on) {
-    this.state.measuring = on; if (on) { this.state.picking = false; this.select(null); } else this.measure.cancel();
+    this.state.measuring = on; if (on) { this.state.picking = false; this.state.arrange = false; this.select(null); } else this.measure.cancel();
     this.emit('toggle', 'measuring'); this.measure.draw();
+  }
+
+  // 家具を動かすモード。切のあいだは、家具の上をドラッグしても視点だけが動く
+  setArrange(on) {
+    if (on && this.state.view === 'walk') return;
+    this.state.arrange = !!on;
+    if (on && this.state.measuring) { this.state.measuring = false; this.measure.cancel(); this.measure.draw(); }
+    this.emit('toggle', 'arrange');
   }
 
   refreshAll(refit) {
@@ -252,6 +267,12 @@ class App {
     this.items().push(c); this.state.selectedId = c.id; this.itemChanged(c.id); this.emit('selection');
   }
 
+  // この案の評価（src/evaluate.js）
+  spec(it) { return this.catById.get(it.kind) || {}; }
+  evaluate() {
+    return evaluatePlan(this.model, this.items(), { spec: (it) => this.spec(it), site: this.site(), ...(this.house.evaluation || {}) });
+  }
+
   // 案の切り替え後などに全体を作り直す
   planChanged() {
     this.state.selectedId = null; this.measure.cancel();
@@ -274,6 +295,31 @@ function seedInitial(app) {
   app.store.rename('図面の配置');
   try { localStorage.setItem(FLAG, '1'); } catch { /* 無視 */ }
 }
+
+// 図面データに同梱した提案（house.json の proposals）を、案として入れる。提案の中身が変わったら、同じ提案の案だけを入れ直す
+function seedProposals(app) {
+  const list = app.house.proposals, FLAG = 'house3d.proposals.v1';
+  if (!Array.isArray(list) || !list.length || params.has('demo')) return;
+  const sig = String(JSON.stringify(list).length) + ':' + list.map((p) => p.id + p.furniture.length).join(',') + ':' + hash(JSON.stringify(list));
+  let old = null; try { old = localStorage.getItem(FLAG); } catch { return; }
+  let defSet = true; try { defSet = !!localStorage.getItem('house3d.defaultPlan.v1'); } catch { /* 無視 */ }
+  if (old === sig && defSet && !params.has('plan')) return;
+  const st = app.store, keep = st.data.current, wasEmpty = st.data.order.length === 1 && !st.plan.furniture.length;
+  for (const p of list) {
+    const furniture = expandPlan(p, app.catById);
+    const have = st.list().find((x) => x.pid === p.id);
+    if (have) { have.name = p.name; have.note = p.note; have.furniture = furniture; }
+    else { const np = st.newPlan(p.name); np.pid = p.id; np.note = p.note; np.furniture = furniture; }
+  }
+  // 最初に開いたときは提案1 を選ぶ（一度だけ。そのあとは本人が選んだ案のまま）。「図面の配置」などほかの案は、一覧から選べば出る
+  const DEF = 'house3d.defaultPlan.v1', first = st.list().find((x) => x.pid === list[0].id);
+  let defDone = false; try { defDone = !!localStorage.getItem(DEF); } catch { /* 無視 */ }
+  if (first && (!defDone || wasEmpty || !st.data.plans[keep])) st.data.current = first.id;
+  else if (st.data.plans[keep]) st.data.current = keep;
+  st.save();
+  try { localStorage.setItem(FLAG, sig); localStorage.setItem(DEF, '1'); } catch { /* 無視 */ }
+}
+function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
 
 // ?demo=1 用の見本配置。部屋の大きさに対する割合で置くので、図面の数値には依存しない
 function demoLayout(app) {
@@ -314,6 +360,7 @@ function applyParams(app) {
   if (params.get('wide') != null) s.wide = params.get('wide') === '1';
   if (params.has('sun')) { const [mo, da, hh, mi] = params.get('sun').split(/[-:.,]/).map(Number); if (mo && da) { s.sun = true; s.sunDay = mdToDay(mo, da); s.sunMin = (hh || 12) * 60 + (mi || 0); } else s.sun = params.get('sun') !== '0'; }
   if (params.has('demo')) demoLayout(app);
+  if (params.has('plan')) { const pl = app.store.list().find((x) => x.pid === params.get('plan')); if (pl) app.store.switchTo(pl.id); }
   const sel = num('select'); if (sel != null && app.items()[sel]) s.selectedId = app.items()[sel].id;
   if (params.has('m')) {
     const [a, b, c, d] = params.get('m').split(',').map(Number);

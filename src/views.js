@@ -107,6 +107,7 @@ export class Views {
       g.getObjectByName('doors').visible = !walk;
       g.getObjectByName('below').visible = walk;   // 下の階からの階段は、歩くときだけ見せる
       g.getObjectByName('grid').visible = s.grid;
+      const sm = g.getObjectByName('svcmarks'); if (sm) sm.visible = !walk;
     }
     this.furnRoot.visible = true;
     this.applySun();
@@ -120,7 +121,7 @@ export class Views {
     const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
     for (const lm of app.model.levels) {
       const g = buildLevelGroup(lm, app.model.materials, app.model.meta.grid || 910, null);
-      for (const n of ['doors', 'grid']) { const o = g.getObjectByName(n); if (o) o.parent.remove(o); }
+      for (const n of ['doors', 'grid', 'svcmarks']) { const o = g.getObjectByName(n); if (o) o.parent.remove(o); }
       const drop = [];
       g.traverse((o) => {
         if (!o.isMesh && !o.isLine && !o.isLineSegments) return;

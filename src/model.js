@@ -215,7 +215,7 @@ export function buildLevel(lv, warnings) {
   for (const r of rooms) bbox = unionBBox(bbox, polyBBox(r.poly));
   if (!bbox) bbox = { x0: 0, y0: 0, x1: 1000, y1: 1000 };
 
-  return { id: lv.id, name: lv.name || lv.id, z: lv.z || 0, wallTop: lv.wallTop, rooms, pieces, panels, ceilDrops: lv.ceilDrops || [], details: lv.details || [], stairsBelow: lv.stairsBelow || [], lights: lv.lights || [], openings, doors, fixtures, stairs, bbox, floorAt };
+  return { id: lv.id, name: lv.name || lv.id, z: lv.z || 0, wallTop: lv.wallTop, rooms, pieces, panels, ceilDrops: lv.ceilDrops || [], details: lv.details || [], stairsBelow: lv.stairsBelow || [], lights: lv.lights || [], services: lv.services || [], shades: lv.shades || [], openings, doors, fixtures, stairs, bbox, floorAt };
 }
 
 export function buildModel(data) {
